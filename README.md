@@ -51,6 +51,10 @@ confirmation the first time only:
   there is not enough room, so the app name, the language switch and the FFmpeg /
   version badges always stay whole. The mascot comes back as soon as the window is
   wide enough again.
+* **Track cards reflow instead of being cut**: in a narrow window the five readouts
+  go on two rows, the export row splits in two, the listening buttons wrap when
+  needed, and long file names / details wrap. Nothing is hidden past the right edge
+  any more; at the usual size the card looks exactly as before.
 * **In the AppImage catalog**: the Linux version is listed on
   [appimage.github.io](https://appimage.github.io). The AppImage now carries AppStream
   metadata (name, description, licence, screenshot) and update information: from this

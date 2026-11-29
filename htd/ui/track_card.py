@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -63,6 +63,11 @@ def _hz(rate: int) -> str:
 def key_label(short: str) -> str:
     """'Cm' -> 'C minor  ·  5A' / 'Do mineur  ·  5A'."""
     return f"{key_name(short)}  ·  {describe_key(short)[1]}" if short else ""
+
+
+ROW_SPACING = 8                  # listening buttons
+DELIVERY_SPACING = 6             # rendered modes / export row
+DELIVERY_STATUS_MIN_W = 140      # room kept for the export status text on a single row
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,12 @@ class TrackCard(Card):
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(12)
+        # Deferred re-measure (after a content change); owned by the card, so it dies with it.
+        self._reflow_timer = QTimer(self)
+        self._reflow_timer.setSingleShot(True)
+        self._reflow_timer.setInterval(0)
+        self._reflow_timer.timeout.connect(self._reflow)
+        on_language_changed(lambda _code: self._reflow_timer.start(), self)   # labels change width
 
         # header -------------------------------------------------------------
         head = QHBoxLayout()
@@ -149,6 +160,9 @@ class TrackCard(Card):
         self.title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.meta = QLabel(str(source.parent))
         self.meta.setObjectName("Meta")
+        # A narrow card wraps the name and the details instead of being cut at the right.
+        self.title.setWordWrap(True)
+        self.meta.setWordWrap(True)
         titles.addWidget(self.title)
         titles.addWidget(self.meta)
         self.mode_combo = QComboBox()
@@ -238,16 +252,20 @@ class TrackCard(Card):
         self.r_peak = Readout(N_("True peak"), "dBTP")
         self.r_limiter = Readout(N_("Limiter"), "dB")
         self.r_stereo = Readout(N_("Stereo / phase"), "")
-        for column, readout in enumerate((self.r_original, self.r_master, self.r_peak, self.r_limiter,
-                                          self.r_stereo)):
-            grid.addWidget(readout, 0, column)
+        grid.setVerticalSpacing(10)
+        self._readout_grid = grid
+        self._readout_list = (self.r_original, self.r_master, self.r_peak, self.r_limiter, self.r_stereo)
+        self._readout_columns = 0
+        self._place_readouts(len(self._readout_list))
         root.addWidget(self.readouts)
 
         # actions ------------------------------------------------------------
         self.actions = QWidget()
-        actions = QHBoxLayout(self.actions)
+        actions = QGridLayout(self.actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(8)
+        actions.setHorizontalSpacing(ROW_SPACING)
+        actions.setVerticalSpacing(6)
+        self._actions_grid = actions
         self.play_original = QPushButton()
         self.play_master = QPushButton()
         for button in (self.play_original, self.play_master):
@@ -265,12 +283,8 @@ class TrackCard(Card):
                   N_("Listen in mono (left + right summed), like a phone or a club system: "
                      "reveals what cancels. Listening only, the export stays stereo."))
         self.analysis_button = bind(QPushButton(), "Analysis…")
-        actions.addWidget(self.play_original)
-        actions.addWidget(self.play_master)
-        actions.addWidget(self.gain_match)
-        actions.addWidget(self.mono_button)
-        actions.addStretch(1)
-        actions.addWidget(self.analysis_button)
+        self._actions_compact: Optional[bool] = None
+        self._place_actions(False)
         root.addWidget(self.actions)
 
         self.seek = SeekBar()                   # timeline of the preview (Original / Master) + loop A-B
@@ -298,6 +312,7 @@ class TrackCard(Card):
             button.setObjectName("MiniButton")
         self.cut_info = QLabel("")
         self.cut_info.setObjectName("Meta")
+        self.cut_info.setWordWrap(True)
         cut.addWidget(self.cut_label)
         cut.addWidget(self.cut_start)
         cut.addWidget(QLabel("→"))
@@ -316,9 +331,11 @@ class TrackCard(Card):
 
         # rendered modes + export ------------------------------------------------
         self.delivery = QWidget()
-        delivery = QHBoxLayout(self.delivery)
+        delivery = QGridLayout(self.delivery)
         delivery.setContentsMargins(0, 0, 0, 0)
-        delivery.setSpacing(6)
+        delivery.setHorizontalSpacing(DELIVERY_SPACING)
+        delivery.setVerticalSpacing(6)
+        self._delivery_grid = delivery
         self.versions_label = bind(QLabel(), "Rendered modes:")
         self.versions_label.setObjectName("Meta")
         bind_tip(self.versions_label, "Modes already rendered for this track (kept for this session): "
@@ -333,12 +350,8 @@ class TrackCard(Card):
         self.export_button = QPushButton()
         self.export_button.setObjectName("CardExport")
         bind_tip(self.export_button, "Write this track's files (format, tags, cover, clip) to the output folder.")
-        delivery.addWidget(self.versions_label)
-        delivery.addLayout(self.versions_box)
-        delivery.addStretch(1)
-        delivery.addWidget(self.export_status, 2)
-        delivery.addWidget(self.reveal_button)
-        delivery.addWidget(self.export_button)
+        self._delivery_compact: Optional[bool] = None
+        self._place_delivery(False)
         root.addWidget(self.delivery)
 
         self.extras = QLabel("")                # trim / reference-match summary
@@ -588,6 +601,96 @@ class TrackCard(Card):
             self.seek.set_cut(None, None)
         set_prop(self.cut_row, "active", cut is not None)
 
+    # ---- narrow cards: reflow instead of being cut at the right edge ----------
+    def _place_readouts(self, columns: int) -> None:
+        grid = self._readout_grid
+        for readout in self._readout_list:
+            grid.removeWidget(readout)
+        for index, readout in enumerate(self._readout_list):
+            grid.addWidget(readout, index // columns, index % columns)
+        for column in range(len(self._readout_list)):
+            grid.setColumnStretch(column, 1 if column < columns else 0)
+        self._readout_columns = columns
+
+    def _place_actions(self, compact: bool) -> None:
+        """One row: Original Master Gain-Match Mono ... Analysis. Two rows when narrow:
+        Original Master Mono / Gain-Match ... Analysis."""
+        grid = self._actions_grid
+        for widget in (self.play_original, self.play_master, self.gain_match, self.mono_button,
+                       self.analysis_button):
+            grid.removeWidget(widget)
+        grid.addWidget(self.play_original, 0, 0)
+        grid.addWidget(self.play_master, 0, 1)
+        if compact:
+            grid.addWidget(self.mono_button, 0, 2)
+            grid.addWidget(self.gain_match, 1, 0, 1, 3)
+            grid.addWidget(self.analysis_button, 1, 5)
+        else:
+            grid.addWidget(self.gain_match, 0, 2)
+            grid.addWidget(self.mono_button, 0, 3)
+            grid.addWidget(self.analysis_button, 0, 5)
+        grid.setColumnStretch(4, 1)
+        self._actions_compact = compact
+
+    def _place_delivery(self, compact: bool) -> None:
+        """One row: modes ... status, Show file, Export. Two rows when narrow: the rendered
+        modes first, then the status and the buttons."""
+        grid = self._delivery_grid
+        for widget in (self.versions_label, self.export_status, self.reveal_button, self.export_button):
+            grid.removeWidget(widget)
+        grid.removeItem(self.versions_box)
+        grid.addWidget(self.versions_label, 0, 0)
+        if compact:
+            grid.addLayout(self.versions_box, 0, 1, 1, 5)
+            grid.addWidget(self.export_status, 1, 0, 1, 4)
+            grid.addWidget(self.reveal_button, 1, 4)
+            grid.addWidget(self.export_button, 1, 5)
+            grid.setColumnStretch(2, 0)
+            grid.setColumnStretch(3, 1)
+        else:
+            grid.addLayout(self.versions_box, 0, 1)
+            grid.addWidget(self.export_status, 0, 3)
+            grid.addWidget(self.reveal_button, 0, 4)
+            grid.addWidget(self.export_button, 0, 5)
+            grid.setColumnStretch(2, 1)                  # as before: stretch 1, status 2
+            grid.setColumnStretch(3, 2)
+        self._delivery_compact = compact
+
+    @staticmethod
+    def _row_width(widgets: Sequence[QWidget], spacing: int) -> int:
+        """Natural width of widgets side by side (hidden ones do not count)."""
+        shown = [widget for widget in widgets if not widget.isHidden()]
+        if not shown:
+            return 0
+        return sum(widget.sizeHint().width() for widget in shown) + spacing * (len(shown) - 1)
+
+    def _reflow(self) -> None:
+        """Fit the readouts, the listening buttons and the export row to the card's width."""
+        margins = self.layout().contentsMargins()
+        width = self.width() - margins.left() - margins.right()
+        if width <= 0:
+            return
+        spacing = self._readout_grid.horizontalSpacing()
+        cell = max(readout.minimumSizeHint().width() for readout in self._readout_list)
+        count = len(self._readout_list)
+        columns = next((n for n in (count, 3, 2) if n * cell + (n - 1) * spacing <= width), 2)
+        if columns != self._readout_columns:
+            self._place_readouts(columns)
+        compact = width < self._row_width(
+            (self.play_original, self.play_master, self.gain_match, self.mono_button, self.analysis_button),
+            ROW_SPACING) + ROW_SPACING                   # + the gap before Analysis…
+        if compact != self._actions_compact:
+            self._place_actions(compact)
+        compact = width < self._row_width(
+            [self.versions_label, *self._version_buttons, self.reveal_button, self.export_button],
+            DELIVERY_SPACING) + DELIVERY_STATUS_MIN_W
+        if compact != self._delivery_compact:
+            self._place_delivery(compact)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._reflow()
+
     # ---- states ----------------------------------------------------------
     def set_index(self, index: int) -> None:
         self.badge.setText(f"{index:02d}")
@@ -607,6 +710,7 @@ class TrackCard(Card):
         self.note.setText(note)
         set_prop(self.note, "kind", note_kind)
         self._set_rendered(results)
+        self._reflow_timer.start()                   # values / visibility changed the needed width
 
     def _set_rendered(self, rendered: bool) -> None:
         """Master, Gain Match, Analysis and Export need the rendering; Original, the seek bar,
@@ -688,6 +792,7 @@ class TrackCard(Card):
         self.versions_label.setVisible(visible)
         for button in self._version_buttons:
             button.setVisible(visible)
+        self._reflow_timer.start()
 
     def _on_version(self, index: int) -> None:
         for i, button in enumerate(self._version_buttons):      # the tab confirms with set_versions
