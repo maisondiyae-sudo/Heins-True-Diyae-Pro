@@ -30,6 +30,8 @@ confirm. (Or, in Terminal:
 
 **Linux**: make the file executable (`chmod +x HeinsTrueDiyaePro-*.AppImage`, or
 *Properties > Allow executing as program*) and run it. Without FUSE:
-`./HeinsTrueDiyaePro-*.AppImage --appimage-extract-and-run`.
+`./HeinsTrueDiyaePro-*.AppImage --appimage-extract-and-run`. Later versions can be
+installed with AppImageUpdate or Gear Lever (the `.zsync` file is for them; you do
+not need to download it).
 
 FFmpeg is included in every download.

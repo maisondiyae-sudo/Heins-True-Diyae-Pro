@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata of the AppImage (software centres, the AppImage catalog).
+     build_linux.sh copies it to usr/share/metainfo/ and fills in @VERSION@ / @DATE@. -->
+<component type="desktop-application">
+  <id>heins-true-diyae-pro</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Heins True Diyae Pro</name>
+  <summary>Offline batch audio mastering and conversion</summary>
+  <developer id="io.github.maisondiyae-sudo">
+    <name>mo7amed illumyn diyae</name>
+  </developer>
+  <description>
+    <p>
+      Free desktop app to clean and master your tracks, offline and in batch. Every
+      feature is unlocked: no account, no licence key, no subscription.
+    </p>
+    <ul>
+      <li>Anti-Parasite Filter: removes stationary noise, whines and hum before mastering</li>
+      <li>Automatic mastering with presets and advanced settings, reference-track matching</li>
+      <li>Real-time A/B listening with Gain Match, mono check and A-B loop</li>
+      <li>Export to WAV 24 / WAV 16 / MP3 320 / FLAC / M4A or a full release pack</li>
+      <li>Clean exports: no leftover tags, only the metadata you choose</li>
+      <li>Batch audio converter, projects you can save and reopen</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">heins-true-diyae-pro.desktop</launchable>
+  <url type="homepage">https://github.com/maisondiyae-sudo/Heins-True-Diyae-Pro</url>
+  <url type="bugtracker">https://github.com/maisondiyae-sudo/Heins-True-Diyae-Pro/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Mastering tab</caption>
+      <image>https://github.com/user-attachments/assets/b05278af-4bb8-435b-800c-56c429075b47</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <keywords>
+    <keyword>mastering</keyword>
+    <keyword>audio</keyword>
+    <keyword>converter</keyword>
+    <keyword>noise reduction</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

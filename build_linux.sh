@@ -67,6 +67,12 @@ install -m 755 packaging/linux/AppRun AppDir/AppRun
 install -m 644 "packaging/linux/$SLUG.desktop" "AppDir/$SLUG.desktop"
 cp "AppDir/$SLUG.desktop" AppDir/usr/share/applications/
 
+# AppStream metadata (name, licence, description, screenshot) for software centres and
+# the AppImage catalog; the version and the date of this build are filled in.
+mkdir -p AppDir/usr/share/metainfo
+sed -e "s/@VERSION@/$VERSION/" -e "s/@DATE@/$(date -u +%Y-%m-%d)/" \
+    "packaging/linux/$SLUG.appdata.xml" > "AppDir/usr/share/metainfo/$SLUG.appdata.xml"
+
 # Square 256x256 icon from assets/logo.png (padded, never cropped).
 python - "$SLUG" <<'PY'
 import sys
@@ -140,11 +146,43 @@ else
 fi
 
 OUT="dist/$APP-$VERSION-x86_64.AppImage"
+rm -f "$OUT" "$OUT.zsync"
+
+# Optional update information (AppImageUpdate, Gear Lever...): set APPIMAGE_UPDATE_INFO,
+# e.g. "gh-releases-zsync|<owner>|<repo>|latest|HeinsTrueDiyaePro-*x86_64.AppImage.zsync".
+# The GitHub workflow sets it; the matching .zsync file is then written next to the
+# AppImage and must be published with it, in the same release.
+UPDATE_ARGS=()
+if [ -n "${APPIMAGE_UPDATE_INFO:-}" ]; then
+    UPDATE_ARGS=(-u "$APPIMAGE_UPDATE_INFO")
+    echo "==> Update information: $APPIMAGE_UPDATE_INFO"
+fi
+
 echo "==> Building $OUT"
 # Absolute paths: appimagetool resolves SOURCE relative to its own working
 # directory and fails with "ERROR: no such file or directory:" on a relative
 # AppDir. APPIMAGE_EXTRACT_AND_RUN: works without FUSE (containers, some distros).
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream "$ROOT/AppDir" "$ROOT/$OUT"
+# --no-appstream: the metadata above is shipped, but appimagetool does not need
+# appstreamcli on the build machine to validate it.
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream ${UPDATE_ARGS[@]+"${UPDATE_ARGS[@]}"} \
+    "$ROOT/AppDir" "$ROOT/$OUT"
+
+if [ -n "${APPIMAGE_UPDATE_INFO:-}" ]; then
+    # appimagetool writes the .zsync itself (next to the image, or in the current
+    # folder depending on its version); otherwise make it with zsyncmake.
+    NAME=$(basename "$OUT")
+    if [ ! -f "$OUT.zsync" ] && [ -f "$NAME.zsync" ]; then
+        mv "$NAME.zsync" "$OUT.zsync"
+    fi
+    if [ ! -f "$OUT.zsync" ]; then
+        command -v zsyncmake >/dev/null 2>&1 || {
+            echo "No .zsync was written and zsyncmake is missing (install the 'zsync' package)." >&2
+            exit 1
+        }
+        (cd "$(dirname "$OUT")" && zsyncmake -u "$NAME" -o "$NAME.zsync" "$NAME")
+    fi
+    echo "Update file: $OUT.zsync (publish it with the AppImage)"
+fi
 
 echo
 echo "Build OK: $OUT ($(du -h "$OUT" | cut -f1))"

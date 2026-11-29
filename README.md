@@ -1,4 +1,4 @@
-# Heins True Diyae Pro 2.2.3 - Free & Open Edition (Windows / macOS / Linux)
+# Heins True Diyae Pro 2.2.4 - Free & Open Edition (Windows / macOS / Linux)
 *by mo7amed illumyn diyae — © 2026 mo7amed illumyn diyae*
 
 <p align="center">
@@ -40,7 +40,25 @@ confirmation the first time only:
   this. In Terminal, this also works:
   `xattr -dr com.apple.quarantine "/Applications/Heins True Diyae Pro.app"`.
 * **Linux**: `chmod +x HeinsTrueDiyaePro-*.AppImage` (or *Properties > Allow
-  executing as program*), then run it.
+  executing as program*), then run it. It is also listed in the
+  [AppImage catalog](https://appimage.github.io), and it can update itself with
+  AppImageUpdate or Gear Lever (from version 2.2.4 on: download 2.2.4 once by hand if you have 2.2.3).
+
+## New in 2.2.4 (small screens, Linux catalog)
+
+* **Header never cut any more**: on a small screen, or with the wider fonts of
+  Linux, the window fits the screen and the mascot + speech bubble fold away when
+  there is not enough room, so the app name, the language switch and the FFmpeg /
+  version badges always stay whole. The mascot comes back as soon as the window is
+  wide enough again.
+* **In the AppImage catalog**: the Linux version is listed on
+  [appimage.github.io](https://appimage.github.io). The AppImage now carries AppStream
+  metadata (name, description, licence, screenshot) and update information: from this
+  version on, AppImageUpdate / Gear Lever can update it from the Releases page,
+  downloading only what changed (the `.zsync` file published with it).
+* **Licence recognised by GitHub**: `LICENSE` now holds the plain GPL-3.0 text (the
+  copyright notice moved to the *Licence* section below), so GitHub and software
+  catalogs show "GPL-3.0".
 
 ## New in 2.2.3 (Linux, ready-made downloads, steadier rendering)
 
@@ -391,13 +409,27 @@ an Apple Developer ID.
   and attached to it. A tag that does not match `APP_VERSION` stops the build.
 
 The Linux AppImage is built inside Ubuntu 22.04 so it runs on that and newer
-distributions (Ubuntu 22.04+, Debian 12+, Fedora 36+...).
+distributions (Ubuntu 22.04+, Debian 12+, Fedora 36+...). It carries update
+information (`gh-releases-zsync`, latest release) and its `.zsync` file is
+published with it, so AppImageUpdate / Gear Lever download only what changed. A
+local `bash build_linux.sh` does the same when `APPIMAGE_UPDATE_INFO` is set.
 
 ## Licence
 
-The app is free. Its mastering chain uses pedalboard (GPL-3.0), so a public
-build should be distributed under GPL-3.0-compatible terms - see
-`THIRD_PARTY_NOTICES.md`.
+Heins True Diyae Pro - Free & Open Edition
+Copyright © 2026 mo7amed illumyn diyae
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the full text in [`LICENSE`](LICENSE) (GPL-3.0).
+
+The mastering chain uses Spotify's pedalboard, which is licensed under the GNU
+General Public License v3; this is why the application as a whole is distributed
+under the GPL-3.0. See `THIRD_PARTY_NOTICES.md` for the other components and the
+FFmpeg source offer.
 
 ## FFmpeg
 

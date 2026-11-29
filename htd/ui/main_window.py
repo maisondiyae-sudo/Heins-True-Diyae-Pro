@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Callable, List, Optional
 
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -59,6 +59,8 @@ def tool_factories() -> List[Callable[[AppContext], QWidget]]:
 
 
 class MainWindow(QMainWindow):
+    MIN_W, MIN_H = 1080, 700     # smallest window when the screen allows it
+
     def __init__(self, context: AppContext) -> None:
         super().__init__()
         self.context = context
@@ -68,7 +70,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(config.APP_NAME)
         self.setWindowIcon(QIcon(logo_pixmap(256)))
         self.resize(1360, 900)
-        self.setMinimumSize(1080, 700)
+        self.setMinimumSize(self.MIN_W, self.MIN_H)     # refined by _fit_to_screen()
 
         root = QWidget()
         root.setObjectName("Root")
@@ -99,6 +101,9 @@ class MainWindow(QMainWindow):
         geometry = context.settings.value("window/geometry")
         if geometry is not None:
             self.restoreGeometry(geometry)
+        self._fit_to_screen()
+        # Another language changes the width of the header texts: measure again.
+        on_language_changed(lambda _code: QTimer.singleShot(0, self._fit_to_screen), self)
         index = int(context.settings.value("window/tab", 0) or 0)
         self.tabs.setCurrentIndex(min(max(index, 0), self.tabs.count() - 1))
 
@@ -126,6 +131,7 @@ class MainWindow(QMainWindow):
         titles.addStretch(1)
         header.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addLayout(titles)
+        self._header = header
 
         # companion: top right of the logo / title block, fixed maximum size
         self.companion = CompanionPanel(self.context.activity, self.context.settings)
@@ -181,10 +187,50 @@ class MainWindow(QMainWindow):
             self.ffmpeg_pill.setToolTip(tr("{path}\nfound via {source}", path=ffmpeg.path, source=ffmpeg.source)
                                         + ("" if ffmpeg.has_mp3 else "\n" + tr("No MP3 encoder in this build.")))
 
+    # ---- small screens / wide fonts ------------------------------------------
+    def _header_min_width(self, with_companion: bool) -> int:
+        """Smallest width of the header, with or without the mascot + bubble."""
+        width = self._header.minimumSize().width()     # counts only the widgets not hidden
+        companion = self.companion.minimumSizeHint().width() + self._header.spacing()
+        if self.companion.isHidden():
+            return width + companion if with_companion else width
+        return width if with_companion else width - companion
+
+    def _fit_header(self) -> None:
+        """Narrow window: fold the mascot + bubble first, so the name, the language switch
+        and the FFmpeg / version badges are never cut (Linux fonts are wider than Windows')."""
+        if getattr(self, "_header", None) is None or self.centralWidget() is None:
+            return                               # still being built
+        margins = self.centralWidget().layout().contentsMargins()
+        available = self.width() - margins.left() - margins.right()
+        fold = available < self._header_min_width(with_companion=True)
+        if fold != self.companion.isHidden():
+            self.companion.setVisible(not fold)
+
+    def _fit_to_screen(self) -> None:
+        """Minimum width = what the header needs without the mascot (at least MIN_W), but
+        never more than the screen; a window larger than the screen is brought back in."""
+        margins = self.centralWidget().layout().contentsMargins()
+        needed = self._header_min_width(with_companion=False) + margins.left() + margins.right()
+        min_w, min_h = max(self.MIN_W, needed), self.MIN_H
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            min_w, min_h = min(min_w, avail.width()), min(min_h, avail.height())
+            if self.width() > avail.width() or self.height() > avail.height():
+                self.resize(min(self.width(), avail.width()), min(self.height(), avail.height()))
+        self.setMinimumSize(min_w, min_h)
+        self._fit_header()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_header()
+
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
         if not self._companion_started:          # hatch once the window is really on screen
             self._companion_started = True
+            self._fit_to_screen()                # now on its real screen
             QTimer.singleShot(350, self.companion.start)
 
     def open_project(self, path: str) -> bool:
